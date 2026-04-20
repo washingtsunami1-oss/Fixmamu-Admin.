@@ -3,11 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fix Maamu Hub - Final Ultimate</title>
+    <title>Fix Maamu Hub - GitHub Final</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/9.1.3/firebase-app.js";
-        import { getDatabase, ref, onValue, set, update, push } from "https://www.gstatic.com/firebasejs/9.1.3/firebase-database.js";
+        import { getDatabase, ref, onValue, remove, update } from "https://www.gstatic.com/firebasejs/9.1.3/firebase-database.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCdSWfgK4M_xSd3hb-1BLjF13MG8RrOFXg",
@@ -17,198 +19,141 @@
         const app = initializeApp(firebaseConfig);
         const db = getDatabase(app);
 
-        // Tab Switching Logic
-        window.openTab = (id) => {
-            document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
-            document.getElementById(id).classList.remove('hidden');
+        // --- ಬಟನ್ ವರ್ಕಿಂಗ್ ಲಾಜಿಕ್ (GitHub Stable) ---
+        window.openSection = (id) => {
+            const sections = document.querySelectorAll('.admin-section');
+            sections.forEach(s => s.classList.add('hidden')); // ಎಲ್ಲ ಹೈಡ್ ಮಾಡು
+            
+            const target = document.getElementById(id);
+            if(target) {
+                target.classList.remove('hidden'); // ಬೇಕಾದ್ದನ್ನು ತೋರಿಸು
+            }
         };
 
-        // Real-time Data Sync
-        onValue(ref(db, '/'), (snapshot) => {
-            const data = snapshot.val() || {};
-            const bookings = data.bookings || {};
-            const partners = data.partners || {};
-            const users = data.users || {};
+        const getCleanPhone = (p) => {
+            let num = String(p).replace(/\D/g, ''); 
+            if (num.length > 10) num = num.slice(-10); 
+            return "91" + num; 
+        };
 
-            // Update Earnings
-            let totalRev = 0;
-            Object.values(bookings).forEach(b => { if(b.status === 'Completed') totalRev += Number(b.amount); });
-            document.getElementById('rev').innerText = '₹' + totalRev;
-            document.getElementById('profit').innerText = '₹' + (totalRev * 0.20).toFixed(0);
+        // --- ಲೈವ್ ಡೇಟಾ ಲೋಡ್ ---
+        onValue(ref(db, 'bookings'), (snap) => {
+            let h = ''; let totalRev = 0;
+            const data = snap.val();
+            if(data) {
+                Object.keys(data).reverse().forEach(key => {
+                    const b = data[key];
+                    const name = b.customerName || b.customer || "User";
+                    const amt = b.totalPrice || b.amount || 0;
+                    const serv = b.serviceSelected || b.services || "General Service";
+                    const phone = b.customerPhone || b.phone || "";
 
-            renderOrders(bookings, partners);
-            renderUsers(users);
-            renderKYC(partners);
-            renderBanners(data.banners || {});
+                    if(b.status === 'Completed') {
+                        totalRev += parseFloat(amt);
+                        return;
+                    }
+
+                    h += `
+                    <div class="bg-[#1e293b] p-6 rounded-[35px] border-l-4 border-l-yellow-500 mb-5 shadow-2xl">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-[10px] text-blue-400 font-black uppercase">ID: ${key.slice(-5)}</span>
+                            <span class="text-yellow-500 font-black italic text-xl">₹${amt}</span>
+                        </div>
+                        <h3 class="text-white font-black text-xl uppercase mb-1">${name}</h3>
+                        <p class="text-slate-400 text-[10px] mb-4 italic uppercase font-bold tracking-widest">${serv}</p>
+                        <div class="flex gap-3">
+                            <button onclick="finishJob('${key}', '${name}', '${phone}', '${amt}', '${serv}')" 
+                                class="flex-[5] bg-green-600 py-4 rounded-2xl font-black text-[12px] uppercase shadow-lg active:scale-95 transition-all">
+                                Complete & WhatsApp
+                            </button>
+                            <button onclick="deleteItem('${key}')" class="flex-1 bg-red-900/20 text-red-500 rounded-2xl p-4 border border-red-900/30">
+                                <i class="fa fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>`;
+                });
+            }
+            document.getElementById('liveOrders').innerHTML = h || "<p class='text-center py-20 opacity-20 italic uppercase font-black tracking-widest'>No New Bookings</p>";
+            document.getElementById('totalRev').innerText = "₹" + totalRev;
+            document.getElementById('profit').innerText = "₹" + (totalRev * 0.2).toFixed(0);
         });
 
-        // 1. Service Management
-        window.saveService = () => {
-            const name = document.getElementById('sName').value;
-            const h1 = document.getElementById('h1').value;
-            const h2 = document.getElementById('h2').value;
-            const h3 = document.getElementById('h3').value;
-            const day = document.getElementById('fDay').value;
-            if(name && h1) {
-                set(ref(db, 'services/' + name), { name, prices: {"1h": h1, "2h": h2, "3h": h3, "1d": day} });
-                alert("Service Saved!");
-            }
+        window.finishJob = (id, name, phone, amt, serv) => {
+            const finalPhone = getCleanPhone(phone);
+            const msg = `*FIX MAAMU - ಸೇವೆ ಪೂರ್ಣಗೊಂಡಿದೆ!*%0A------------------%0A*ಕೆಲಸವು ಯಶಸ್ವಿಯಾಗಿ ಮುಗಿದಿದೆ. ಫಿಕ್ಸ್ ಮಾಮು ತಂಡದ ಮೇಲೆ ನಂಬಿಕೆ ಇಟ್ಟಿದ್ದಕ್ಕೆ ಧನ್ಯವಾದಗಳು!*%0A------------------%0A*ಗ್ರಾಹಕರು:* ${name}%0A*ಸೇವೆ:* ${serv}%0A*ಒಟ್ಟು ಮೊತ್ತ:* ₹${amt}%0A%0A*ಧನ್ಯವಾದಗಳು! ಫಿックス ಮಾಮು ತಂಡ.*`;
+            
+            update(ref(db, 'bookings/' + id), { status: 'Completed' }).then(() => {
+                window.open(`https://wa.me/${finalPhone}?text=${msg}`, '_blank');
+            });
         };
 
-        // 2. Zone & Pricing
-        window.saveZone = () => {
-            const zName = document.getElementById('zName').value;
-            const zFee = document.getElementById('zFee').value;
-            if(zName && zFee) {
-                set(ref(db, 'zones/' + zName), { name: zName, travelFee: zFee });
-                alert("Zone Added!");
-            }
-        };
-
-        // 3. Banner Upload
-        window.saveBanner = () => {
-            const url = document.getElementById('bUrl').value;
-            if(url) { push(ref(db, 'banners'), { url }); alert("Banner Uploaded!"); }
-        };
-
-        function renderOrders(orders, partners) {
-            let h = '';
-            Object.keys(orders).forEach(id => {
-                h += `<div class="bg-slate-900 p-4 rounded-2xl mb-3 border border-slate-800">
-                    <p class="text-[10px] font-bold text-yellow-500">ORDER #${id.slice(-5)}</p>
-                    <p class="text-xs mt-1">${orders[id].service} - ₹${orders[id].amount}</p>
-                    <select onchange="update(ref(db, 'bookings/${id}'), {partnerId: this.value, status: 'Assigned'})" class="w-full mt-2 bg-slate-800 p-2 rounded text-[10px]">
-                        <option>Assign to Maamu...</option>
-                        ${Object.keys(partners).map(pId => `<option value="${pId}">${partners[pId].name}</option>`).join('')}
-                    </select>
-                </div>`;
-            });
-            document.getElementById('orderList').innerHTML = h || '<p class="text-center py-10 text-slate-600 text-[10px]">No Orders Yet</p>';
-        }
-
-        function renderUsers(users) {
-            let h = '';
-            Object.values(users).forEach(u => {
-                h += `<div class="bg-slate-900 p-3 rounded-xl mb-2 text-[10px] border border-slate-800">👤 ${u.name || 'User'} (${u.phone})</div>`;
-            });
-            document.getElementById('userList').innerHTML = h || '<p class="text-center py-10 text-slate-600 text-[10px]">No Users Registered</p>';
-        }
-
-        function renderKYC(partners) {
-            let h = '';
-            Object.keys(partners).forEach(id => {
-                h += `<div class="bg-slate-900 p-3 rounded-xl mb-2 text-[10px] border border-slate-800 flex justify-between items-center">
-                    <span>🪪 ${partners[id].name} (${partners[id].verified ? '✅' : '❌'})</span>
-                    ${!partners[id].verified ? `<button onclick="update(ref(db, 'partners/${id}'), {verified: true})" class="bg-green-600 px-3 py-1 rounded">Verify</button>` : ''}
-                </div>`;
-            });
-            document.getElementById('kycList').innerHTML = h || '<p class="text-center py-10 text-slate-600 text-[10px]">No Partners to Verify</p>';
-        }
-
-        function renderBanners(banners) {
-            let h = '';
-            Object.values(banners).forEach(b => {
-                h += `<img src="${b.url}" class="w-full h-20 object-cover rounded-xl mb-2 border border-slate-700">`;
-            });
-            document.getElementById('bannerList').innerHTML = h;
-        }
+        window.deleteItem = (id) => { if(confirm("Delete order?")) remove(ref(db, 'bookings/' + id)); };
     </script>
+
+    <style>
+        .grid-btn { @apply bg-[#1e293b] p-6 rounded-[32px] flex flex-col items-center justify-center gap-3 border border-slate-700 active:scale-95 transition-all shadow-xl; }
+        .grid-btn i { @apply text-2xl; }
+        .grid-btn span { @apply text-[8px] font-black uppercase tracking-widest text-slate-400; }
+        ::-webkit-scrollbar { display: none; }
+    </style>
 </head>
-<body class="bg-black text-white p-4 font-sans max-w-md mx-auto">
+<body class="bg-black text-white italic font-sans pb-10 select-none">
 
-    <div class="flex justify-between items-center mb-6">
-        <h1 class="text-xl font-black italic text-yellow-500 uppercase">Fix Maamu Hub</h1>
-        <p class="text-[8px] text-slate-500">9108151310@axl</p>
-    </div>
+    <section id="dashboard" class="admin-section p-5 pt-10">
+        <h1 class="text-4xl font-black italic text-yellow-500 mb-8 leading-none tracking-tighter uppercase">Fix Maamu Hub</h1>
 
-    <div class="grid grid-cols-2 gap-3 mb-6">
-        <div class="bg-slate-900 p-5 rounded-[30px] border border-slate-800">
-            <p id="rev" class="text-2xl font-black text-blue-400">₹0</p>
-            <p class="text-[8px] text-slate-500 uppercase font-bold">Total Revenue</p>
-        </div>
-        <div class="bg-slate-900 p-5 rounded-[30px] border border-slate-800">
-            <p id="profit" class="text-2xl font-black text-green-400">₹0</p>
-            <p class="text-[8px] text-slate-500 uppercase font-bold">Maamu 20% Profit</p>
-        </div>
-    </div>
-
-    <div class="grid grid-cols-4 gap-2 mb-8">
-        <button onclick="openTab('ordersTab')" class="bg-slate-900 p-3 rounded-2xl border border-slate-800 flex flex-col items-center">
-            <span class="text-lg">📦</span><p class="text-[7px] font-bold mt-1 uppercase">Orders</p>
-        </button>
-        <button onclick="openTab('kycTab')" class="bg-slate-900 p-3 rounded-2xl border border-slate-800 flex flex-col items-center">
-            <span class="text-lg">🪪</span><p class="text-[7px] font-bold mt-1 uppercase">KYC</p>
-        </button>
-        <button onclick="openTab('usersTab')" class="bg-slate-900 p-3 rounded-2xl border border-slate-800 flex flex-col items-center">
-            <span class="text-lg">👥</span><p class="text-[7px] font-bold mt-1 uppercase">Users</p>
-        </button>
-        <button onclick="openTab('serviceTab')" class="bg-slate-900 p-3 rounded-2xl border border-slate-800 flex flex-col items-center">
-            <span class="text-lg">🛠️</span><p class="text-[7px] font-bold mt-1 uppercase">Service</p>
-        </button>
-        <button onclick="openTab('zonesTab')" class="bg-slate-900 p-3 rounded-2xl border border-slate-800 flex flex-col items-center">
-            <span class="text-lg">📍</span><p class="text-[7px] font-bold mt-1 uppercase">Zones</p>
-        </button>
-        <button onclick="openTab('bannerTab')" class="bg-slate-900 p-3 rounded-2xl border border-slate-800 flex flex-col items-center">
-            <span class="text-lg">🖼️</span><p class="text-[7px] font-bold mt-1 uppercase">Banner</p>
-        </button>
-        <button onclick="openTab('alertsTab')" class="bg-slate-900 p-3 rounded-2xl border border-slate-800 flex flex-col items-center">
-            <span class="text-lg">💬</span><p class="text-[7px] font-bold mt-1 uppercase">Alerts</p>
-        </button>
-        <button onclick="alert('Generating Sales Report...')" class="bg-slate-900 p-3 rounded-2xl border border-slate-800 flex flex-col items-center">
-            <span class="text-lg">📑</span><p class="text-[7px] font-bold mt-1 uppercase">Report</p>
-        </button>
-    </div>
-
-    <div id="ordersTab" class="tab-content">
-        <h2 class="text-xs font-black text-slate-500 mb-4 uppercase italic">Live Bookings & Assigning</h2>
-        <div id="orderList"></div>
-    </div>
-
-    <div id="kycTab" class="tab-content hidden">
-        <h2 class="text-xs font-black text-slate-500 mb-4 uppercase italic">Maamu KYC Verification</h2>
-        <div id="kycList"></div>
-    </div>
-
-    <div id="usersTab" class="tab-content hidden">
-        <h2 class="text-xs font-black text-slate-500 mb-4 uppercase italic">Customer Database</h2>
-        <div id="userList"></div>
-    </div>
-
-    <div id="serviceTab" class="tab-content hidden">
-        <h2 class="text-xs font-black text-slate-500 mb-4 uppercase italic">Add/Update Service</h2>
-        <div class="bg-slate-900 p-6 rounded-[35px] border border-slate-800 space-y-3">
-            <input id="sName" class="w-full bg-slate-800 p-4 rounded-xl text-xs" placeholder="Service Name">
-            <div class="grid grid-cols-2 gap-2 text-[10px]">
-                <input id="h1" type="number" class="bg-slate-800 p-3 rounded-xl" placeholder="1 Hour (₹)">
-                <input id="h2" type="number" class="bg-slate-800 p-3 rounded-xl" placeholder="2 Hour (₹)">
-                <input id="h3" type="number" class="bg-slate-800 p-3 rounded-xl" placeholder="3 Hour (₹)">
-                <input id="fDay" type="number" class="bg-slate-800 p-3 rounded-xl border border-yellow-500/20" placeholder="Full Day (₹)">
+        <div class="grid grid-cols-2 gap-4 mb-10 text-center">
+            <div class="bg-[#1e293b] p-6 rounded-[35px] border border-blue-900/20">
+                <p id="totalRev" class="text-3xl font-black italic text-blue-500">₹0</p>
+                <p class="text-[8px] font-black uppercase text-slate-500 mt-1 tracking-widest font-bold">Total Revenue</p>
             </div>
-            <button onclick="saveService()" class="w-full bg-yellow-500 text-black font-black py-4 rounded-xl text-[10px] uppercase">Save Service</button>
+            <div class="bg-[#1e293b] p-6 rounded-[35px] border border-green-900/20">
+                <p id="profit" class="text-3xl font-black italic text-green-500">₹0</p>
+                <p class="text-[8px] font-black uppercase text-slate-500 mt-1 tracking-widest font-bold">Maamu Profit</p>
+            </div>
         </div>
-    </div>
 
-    <div id="zonesTab" class="tab-content hidden">
-        <h2 class="text-xs font-black text-slate-500 mb-4 uppercase italic">Zone & Travel Pricing</h2>
-        <div class="bg-slate-900 p-6 rounded-[35px] border border-slate-800 space-y-3">
-            <input id="zName" class="w-full bg-slate-800 p-4 rounded-xl text-xs" placeholder="Zone Name">
-            <input id="zFee" type="number" class="w-full bg-slate-800 p-4 rounded-xl text-xs" placeholder="Travel Fee (₹)">
-            <button onclick="saveZone()" class="w-full bg-blue-500 text-white font-black py-4 rounded-xl text-[10px] uppercase">Add Zone</button>
+        <div class="grid grid-cols-4 gap-3 mb-10">
+            <button onclick="openSection('dashboard')" class="grid-btn"><i class="fa fa-box text-orange-400"></i><span>Orders</span></button>
+            <button onclick="openSection('view_kyc')" class="grid-btn"><i class="fa fa-id-card text-pink-400"></i><span>KYC</span></button>
+            <button onclick="openSection('view_users')" class="grid-btn"><i class="fa fa-users text-blue-400"></i><span>Users</span></button>
+            <button onclick="openSection('view_service')" class="grid-btn"><i class="fa fa-tools text-slate-400"></i><span>Service</span></button>
+            <button onclick="openSection('view_zones')" class="grid-btn"><i class="fa fa-location-pin text-red-500"></i><span>Zones</span></button>
+            <button onclick="location.reload()" class="grid-btn"><i class="fa fa-sync-alt text-yellow-500"></i><span>Refresh</span></button>
+            <button onclick="openSection('view_alerts')" class="grid-btn"><i class="fa fa-bell text-purple-400"></i><span>Alerts</span></button>
+            <button onclick="alert('Generating...')" class="grid-btn"><i class="fa fa-file-lines text-slate-500"></i><span>Report</span></button>
         </div>
-    </div>
 
-    <div id="bannerTab" class="tab-content hidden">
-        <h2 class="text-xs font-black text-slate-500 mb-4 uppercase italic">Banner Image Manager</h2>
-        <div class="bg-slate-900 p-6 rounded-[35px] border border-slate-800 space-y-3">
-            <input id="bUrl" class="w-full bg-slate-800 p-4 rounded-xl text-xs" placeholder="Paste Banner URL">
-            <button onclick="saveBanner()" class="w-full bg-yellow-500 text-black font-black py-4 rounded-xl text-[10px] uppercase">Add Banner</button>
-            <div id="bannerList" class="pt-4"></div>
-        </div>
-    </div>
+        <h2 class="text-[10px] font-black uppercase text-slate-600 mb-6 flex items-center gap-3 tracking-widest font-bold">
+            <span class="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span> Incoming Bookings
+        </h2>
+        <div id="liveOrders"></div>
+    </section>
 
-    <div id="alertsTab" class="tab-content hidden text-center py-10">
-        <p class="text-xs text-slate-500 italic uppercase font-bold">WhatsApp Notifications: Active</p>
-    </div>
+    <section id="view_kyc" class="admin-section hidden p-8 pt-12 text-center">
+        <button onclick="openSection('dashboard')" class="text-slate-500 mb-10 font-black uppercase text-[10px] tracking-[0.2em]"><i class="fa fa-arrow-left"></i> Back to Home</button>
+        <h2 class="text-2xl font-black italic uppercase text-pink-400">KYC Verification</h2>
+    </section>
+
+    <section id="view_users" class="admin-section hidden p-8 pt-12 text-center">
+        <button onclick="openSection('dashboard')" class="text-slate-500 mb-10 font-black uppercase text-[10px] tracking-[0.2em]"><i class="fa fa-arrow-left"></i> Back to Home</button>
+        <h2 class="text-2xl font-black italic uppercase text-blue-400">User Management</h2>
+    </section>
+
+    <section id="view_service" class="admin-section hidden p-8 pt-12 text-center">
+        <button onclick="openSection('dashboard')" class="text-slate-500 mb-10 font-black uppercase text-[10px] tracking-[0.2em]"><i class="fa fa-arrow-left"></i> Back to Home</button>
+        <h2 class="text-2xl font-black italic uppercase text-yellow-500">Manage Services</h2>
+    </section>
+
+    <section id="view_zones" class="admin-section hidden p-8 pt-12 text-center">
+        <button onclick="openSection('dashboard')" class="text-slate-500 mb-10 font-black uppercase text-[10px] tracking-[0.2em]"><i class="fa fa-arrow-left"></i> Back to Home</button>
+        <h2 class="text-2xl font-black italic uppercase text-red-500">Service Zones</h2>
+    </section>
+
+    <section id="view_alerts" class="admin-section hidden p-8 pt-12 text-center">
+        <button onclick="openSection('dashboard')" class="text-slate-500 mb-10 font-black uppercase text-[10px] tracking-[0.2em]"><i class="fa fa-arrow-left"></i> Back to Home</button>
+        <h2 class="text-2xl font-black italic uppercase text-purple-400">Broadcast Alerts</h2>
+    </section>
 
 </body>
 </html>
